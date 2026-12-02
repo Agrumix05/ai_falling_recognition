@@ -333,7 +333,11 @@ def run_experiment(model, dataset, kind):
     return folds
 
 
-EXPERIMENTS = [("UniZgFall", "features"), ("UniZgFall", "raw"), ("UniMiB", "features"), ("UniMiB", "raw")]
+EXPERIMENTS = [
+    ("UniZgFall", "features"), ("UniZgFall", "raw"),
+    ("UniMiB", "features"), ("UniMiB", "raw"),
+    ("UniMiBComplete", "features"), ("UniMiBComplete", "raw"),
+]
 
 
 def run_all(model):

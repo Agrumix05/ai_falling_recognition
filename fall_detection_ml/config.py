@@ -11,7 +11,7 @@ SEED = 89
 N_SPLITS = 10
 
 # "stratified" = StratifiedKFold (baseline dei notebook originali)
-# "group"      = StratifiedGroupKFold con subject_id (solo UniMiB; UniZgFall ricade su "stratified")
+# "group"      = StratifiedGroupKFold con subject_id (UniMiB e UniMiBComplete; UniZgFall ricade su "stratified")
 CV_MODE = os.environ.get("FD_CV_MODE", "stratified")
 
 # Verifica rapida: 2 fold, pochi record per classe, modelli ridotti. Risultati in results/quick/.
@@ -38,7 +38,7 @@ CATBOOST_PARAMS = dict(random_seed=SEED, allow_writing_files=False,
 
 # Lunghezza di padding dei dati grezzi (valori dei notebook originali).
 # Se la lunghezza reale massima la supera, viene usata quella reale. None = sempre il massimo reale.
-RAW_MAX_LENGTH = {"UniZgFall": 5150, "UniMiB": 3208}
+RAW_MAX_LENGTH = {"UniZgFall": 5150, "UniMiB": 3208, "UniMiBComplete": 3208}
 
 UNIMIB_CLASSES = [
     "Walking", "Running", "GoingUpS", "GoingDownS", "Jumping", "SittingDown",
@@ -62,12 +62,23 @@ DATASETS = {
         class_names=UNIMIB_CLASSES,
         subject_regex=r"subject_(\d+)_file_(\d+)\.csv$",
     ),
+    "UniMiBComplete": dict(
+        data_dir=DATA_DIR / "UniMiBComplete" / "recordings_ml",
+        labels_file=DATA_DIR / "UniMiBComplete" / "labels_only.csv",
+        class_names=UNIMIB_CLASSES,
+        subject_regex=r"subject_(\d+)_file_(\d+)\.csv$",
+    ),
 }
 
 # Classi di caduta per la metrica binaria caduta vs ADL.
-# UniMiB: 9-16 (Falling*, Syncope, HittingObstacle). UniZgFall: NON verificabile -> None (metrica non calcolata).
+# UniMiB e UniMiBComplete: 9-16 (Falling*, Syncope, HittingObstacle).
+# UniZgFall usa la mappatura storica del progetto; la semantica delle sigle non è documentata localmente.
 # Per abilitarla inserire una lista di codici label, es. [5, 6, 7].
-FALL_CLASSES = {"UniMiB": list(range(9, 17)), "UniZgFall": [5, 6, 7]}
+FALL_CLASSES = {
+    "UniMiB": list(range(9, 17)),
+    "UniMiBComplete": list(range(9, 17)),
+    "UniZgFall": [5, 6, 7],
+}
 
 # ---------------------------------------------------------------------------
 # Modelli aggiuntivi (non usati dagli esperimenti SVM/RF/CatBoost esistenti).

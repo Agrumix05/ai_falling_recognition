@@ -1,10 +1,11 @@
 # fall_detection_ml
 
-Riclassificazione di cadute / attività quotidiane da accelerometri (UniZgFall, UniMiB SHAR) con SVM, Random Forest e CatBoost, su feature ingegnerizzate e su dati grezzi. Replica la logica di `../ml_accelerometers/` (che non viene mai modificata, solo letta).
+Riclassificazione di cadute / attività quotidiane da accelerometri (UniZgFall, UniMiB SHAR e UniMiBComplete) con SVM, Random Forest e CatBoost, su feature ingegnerizzate e su dati grezzi. Replica la logica di `../ml_accelerometers/` (che non viene mai modificata, solo letta).
 
 ## Esecuzione (in ordine)
-1. `creating_csv_features_dataset.ipynb` → genera i file in `data/` (qualche minuto).
-2. `model_svm.ipynb`, `model_svm_scaled.ipynb`, `model_rf.ipynb`, `model_catboost.ipynb` (indipendenti tra loro; CatBoost e SVM sui dati grezzi sono lenti). `model_svm_scaled.ipynb` è la variante SVM con `StandardScaler` (`utils.build_estimator("svm_scaled")`): risultati con prefisso `svm_scaled_`, senza toccare quelli della SVM originale.
+1. `convert_unimib_complete.ipynb` → converte UniMiB-SHAR Complete in `data/UniMiBComplete/` senza modificare le sorgenti, se la conversione non è già stata eseguita.
+2. `creating_csv_features_dataset.ipynb` → genera i file feature/raw in `data/` per UniZgFall, UniMiB e UniMiBComplete (qualche minuto).
+3. `model_svm.ipynb`, `model_svm_scaled.ipynb`, `model_rf.ipynb`, `model_catboost.ipynb` (indipendenti tra loro; CatBoost e SVM sui dati grezzi sono lenti). `model_svm_scaled.ipynb` è la variante SVM con `StandardScaler` (`utils.build_estimator("svm_scaled")`): risultati con prefisso `svm_scaled_`, senza toccare quelli della SVM originale.
 
 Verifica rapida senza addestramento completo: `QUICK_TEST = True` in `config.py` oppure variabile d'ambiente `FD_QUICK_TEST=1` (2 fold, 6 record per classe, RF 10 alberi, CatBoost 20 iterazioni; risultati in `results/quick/`, ignorata da git).
 Modalità CV: `CV_MODE = "stratified"` (baseline) o `"group"` (env `FD_CV_MODE`). I risultati sono salvati con il nome della modalità nel file; se esistono già vengono saltati (`FORCE_RERUN = True` per riaddestrare). Per rifare solo i plot basta rieseguire l'ultima cella.
@@ -14,7 +15,8 @@ Modalità CV: `CV_MODE = "stratified"` (baseline) o `"group"` (env `FD_CV_MODE`)
 |---|---|
 | `config.py` | percorsi, seed (89), n_splits, `CV_MODE`, `QUICK_TEST`, parametri modelli, mappatura classi di caduta |
 | `utils.py` | caricamento, 94 feature, CV, metriche, salvataggio risultati, plot |
-| `data/features_{UniZgFall,UniMiB}.csv` | `record_id`, `subject_id`, 94 feature, `label`, `label_name` |
+| `data/UniMiBComplete/` | conversione lossless e metadati di UniMiB-SHAR Complete; `recordings_ml/` contiene i CSV compatibili |
+| `data/features_{UniZgFall,UniMiB,UniMiBComplete}.csv` | `record_id`, `subject_id`, 94 feature, `label`, `label_name` |
 | `data/raw_{ds}_X.npy` | registrazioni con zero-padding in coda, flatten (N × L·3, ordine x,y,z per campione) |
 | `data/raw_{ds}_meta.csv` | `record_id`, `subject_id`, `label`, `label_name`, `n_samples` (lunghezza reale) |
 | `results/{modello}_{ds}_{features\|raw}_{cv}_folds.csv` | metriche per fold (accuracy, F1/precision/recall macro, tempi, metrica binaria caduta). Stesso schema per i modelli avanzati in `results/advanced/`; i quick test stanno in `quick/` sotto ciascuna delle due cartelle |
@@ -25,17 +27,17 @@ Modalità CV: `CV_MODE = "stratified"` (baseline) o `"group"` (env `FD_CV_MODE`)
 - Label assegnate per posizione dopo ordinamento naturale (come negli originali); `assert` sul numero di file e, per UniZgFall, sulla coincidenza tra suffisso del file e label (verificata).
 - UniZgFall: usate le prime 3 colonne (la 4ª è il tempo). UniMiB: intestazione `# x,y,z` ignorata.
 - 94 feature nello stesso ordine degli originali (50 temporali + 44 sul modulo FFT, bin 1..n//2−1, senza DC). Deviazione standard con ddof=0.
-- Padding raw: 5150 (UniZgFall) e 3208 (UniMiB), come negli originali; se un file fosse più lungo si usa il massimo reale.
+- Padding raw: 5150 (UniZgFall), 3208 (UniMiB) e 3208 (UniMiBComplete); se un file fosse più lungo si usa il massimo reale.
 - F1 macro, precision, recall: `sklearn` con `zero_division=0`. Gli originali usavano un F1 custom che vale 1.0 per le classi assenti sia nel vero sia nel predetto: i valori possono differire leggermente.
 - RF: 100 alberi (gli originali usano 10000 solo per feature/UniZgFall; modificabile in `config.py`).
 - CatBoost: oltre a `random_seed=89`, `verbose` a intervalli (`CATBOOST_LOG_EVERY`) invece di `False` e `allow_writing_files=False` (nessuna cartella `catboost_info`); nessun effetto sul modello.
 - Nessuno scaling né selezione di feature (come negli originali) per SVM, RF e CatBoost: quindi nessuna possibilità di leakage da preprocessing. Unica eccezione: la variante `svm_scaled` (Pipeline `StandardScaler` + `SVC`), dove lo scaler è fittato solo sul training di ciascun fold; sul raw scala per colonna il vettore piatto con padding (le colonne costanti a zero restano a zero, quelle quasi sempre a zero possono avere valori scalati elevati).
-- `CV_MODE="group"`: `StratifiedGroupKFold(shuffle=True, random_state=89)` su `subject_id` (solo UniMiB); per UniZgFall viene segnalato e usato `stratified`. Con questo metodo i fold possono avere dimensioni diverse.
-- UniMiB: classi di caduta 9–16 (Falling*, Syncope, HittingObstacle). Sensibilità/specificità/precision binarie in `*_folds.csv` (`n/c` dove non definite).
+- `CV_MODE="group"`: `StratifiedGroupKFold(shuffle=True, random_state=89)` su `subject_id` per UniMiB e UniMiBComplete; per UniZgFall viene segnalato e usato `stratified`. Con questo metodo i fold possono avere dimensioni diverse.
+- UniMiB e UniMiBComplete: classi di caduta 9–16 (Falling*, Syncope, HittingObstacle). Sensibilità/specificità/precision binarie in `*_folds.csv` (`n/c` dove non definite).
 - Con scikit-learn recente `SVC(probability=True)` emette un `FutureWarning` (parametro deprecato): è atteso.
 
 ## Informazioni non verificabili
-- Frequenza di campionamento e unità di misura (g o m/s²) di entrambi i dataset: non documentate nei file.
+- Frequenza di campionamento e unità di misura (g o m/s²) dei dataset: non documentate nei file locali.
 - Legenda dei suffissi UniZgFall (MW, MR, MJ, WD, WU, FF, FS, FB, LD, OT): non documentata; i nomi sono quelli usati nei notebook originali. La configurazione corrente contiene `FALL_CLASSES["UniZgFall"] = [5, 6, 7]`; questa mappatura non è verificata dal progetto e va considerata un'impostazione utente, non una conclusione scientifica.
 - `subject_id` per UniZgFall: non disponibile (colonna vuota); non è possibile una CV per soggetto.
 
@@ -65,10 +67,10 @@ Fold e record sono gli stessi per tutti i modelli (`utils.make_splitter`, seed 8
 
 | Notebook | Modello e input | Dipendenza aggiunta |
 |---|---|---|
-| `model_xgboost.ipynb` | XGBoost multiclasse su 94 feature e su raw piatto, entrambi i dataset; salva feature importance (solo features) | `xgboost` |
-| `model_minirocket.ipynb` | MiniRocket multivariato + Ridge sui raw, entrambi i dataset | `sktime` |
-| `model_multirocket.ipynb` | MultiRocket multivariato + Ridge sui raw, entrambi i dataset | `sktime` |
-| `model_cnn1d.ipynb` | CNN 1D sui raw, entrambi i dataset | `torch` |
+| `model_xgboost.ipynb` | XGBoost multiclasse su 94 feature e su raw piatto, tutti i dataset; salva feature importance (solo features) | `xgboost` |
+| `model_minirocket.ipynb` | MiniRocket multivariato + Ridge sui raw, tutti i dataset | `sktime` |
+| `model_multirocket.ipynb` | MultiRocket multivariato + Ridge sui raw, tutti i dataset | `sktime` |
+| `model_cnn1d.ipynb` | CNN 1D sui raw, tutti i dataset | `torch` |
 | `model_inceptiontime.ipynb` | Blocchi 1D ispirati a InceptionTime sui raw; implementazione compatta, non una riproduzione certificata della configurazione del paper | `torch` |
 | `model_resnet1d.ipynb` | ResNet 1D residuale per serie temporali sui raw | `torch` |
 
